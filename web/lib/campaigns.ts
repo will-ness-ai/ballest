@@ -345,6 +345,27 @@ export const CAMPAIGNS: ReadonlyArray<Campaign> = [
       "3828880527",
     ],
   },
+  {
+    slug: "flux-flow",
+    title: "Flux/Flow",
+    creator: "CoS",
+    creatorId: "76561198040723250",
+    maps: [
+      "3856258210",
+      "3856252674",
+      "3856247556",
+      "3856244380",
+      "3855250340",
+      "3855247787",
+      "3855243653",
+      "3810099846",
+      "3811667347",
+      "3811099578",
+      "3809565573",
+      "3817464513",
+      "3813683379",
+    ],
+  },
 ];
 
 /* what is wrong with a list of Campaigns, in words; empty when it holds together */
