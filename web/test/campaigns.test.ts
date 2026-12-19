@@ -181,6 +181,8 @@ describe("the lookups", () => {
     expect(mapLabel(nc, "3854704261", "NC01 Urban Flow")).toBe("01 Urban Flow");
     expect(mapLabel(nc, "3854721031", "NC05 Slip Slalom")).toBe("05 Slip Slalom");
     expect(mapName(make("a", ["5"]), "5", "a 1 Remix")).toBe("Remix");
+    // a space then another number isn't a name
+    expect(mapName(make("a", ["5"]), "5", "a 1 2")).toBe("1 2");
     // its place, a dash, then its name reads as the place and the name
     const town = curated("ball-town");
     expect(mapLabel(town, "3839132075", "Ball Town 01 - Sunrise Garden")).toBe("01 Sunrise Garden");

@@ -469,11 +469,11 @@ export const mapNo = (c: Campaign, pfid: string) => String(mapNumber(c, pfid)).p
    with it ("Solar Trials Mercury" is Mercury), else the whole title; or null when that is
    only its number ("Miniblack 01", "AJC1", or "Limbo campaign 1 of 8", which counts the Maps,
    even with one letter before the number, as in the maker's "A08 of 8"), which its label
-   already gives. A dash, colon or space after its number leaves the name ("Ball Town 01 -
-   Sunrise Garden" is Sunrise Garden, "NC01 Urban Flow" is Urban Flow). When what is left starts
-   with a number that isn't its place ("Ninja0", "AJ26"), it stays whole, so the label doesn't
-   read "01 0", and so does one where the Campaign's name runs on into a longer word ("Embers
-   Edge", "Ember's Fury") */
+   already gives. A dash or colon after its number, or a space before a word, leaves the name
+   ("Ball Town 01 - Sunrise Garden" is Sunrise Garden, "NC01 Urban Flow" is Urban Flow). When
+   what is left starts with a number that isn't its place ("Ninja0", "AJ26"), it stays whole, so
+   the label doesn't read "01 0", and so does one where the Campaign's name runs on into a longer
+   word ("Embers Edge", "Ember's Fury") */
 export function mapName(c: Campaign, pfid: string, title: string): string | null {
   const prefix = c.title.toLowerCase();
   if (!title.toLowerCase().startsWith(prefix)) return title;
@@ -486,7 +486,7 @@ export function mapName(c: Campaign, pfid: string, title: string): string | null
   const lead = /^\d+/.exec(name);
   if (lead === null) return name;
   if (Number(lead[0]) !== mapNumber(c, pfid)) return title;
-  const named = /^(?:\s*[-–—:]\s*|\s+)(\S.*)$/u.exec(name.slice(lead[0].length));
+  const named = /^(?:\s*[-–—:]\s*|\s+(?=\p{L}))(\S.*)$/u.exec(name.slice(lead[0].length));
   if (named) return named[1];
   return lead[0] === name ? null : name;
 }
