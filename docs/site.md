@@ -42,8 +42,10 @@ app reading the database (ADR 0004, ADR 0005); what the database holds is in
     `ladder.ts` is what /you shows of them (a card's rows around You, the line under it,
     "Show all"'s slices, and a shared place's "=1,840th").
   - `auth.ts`, Sign in with Steam end to end, one call per route (ADR 0008), over
-    `steam-openid.ts` (Steam's login and its check) and `cookies.ts` (the cookie names the
-    browser also reads). Not pure like the rest: it signs with `node:crypto` and asks Steam.
+    `steam-openid.ts` (Steam's login and its check), `app-sign-in.ts` (a desktop app's
+    request and code, ADR 0017) and `cookies.ts` (the cookie names the
+    browser also reads). Not pure like the rest: it and `app-sign-in.ts` sign with
+    `node:crypto`, and it asks Steam.
 - `web/hooks/` — the client-only hooks: the clock and debounced searches (`client.ts`), a
   read made once per page and shared (`read.ts`), who is signed in (`me.ts`, reading
   `/api/me`), and You on one board (`you.ts`).
@@ -444,7 +446,7 @@ never a row of tabs, since the list keeps growing; on a desktop it heads the rai
 "Campaign" label and over the maker's name) lists the Campaigns most players first
 (`getCampaigns`); the rail lists Overall, then each Map as a strip of its preview picture with its number, record and the part of
 its title after the Campaign's name (`mapName`), left out when that is only its number
-("Miniblack 01", "AJC1", or "Limbo campaign 1 of 8" and its "A08 of 8", which count the Maps), and the whole title when what is left starts with a number that
+("Miniblack 01", "AJC1", or "Limbo campaign 1 of 8" and its "A08 of 8", which count the Maps), its place dropped when a dash, colon or space and a word follows it ("Ball Town 01 - Sunrise Garden" reads "Sunrise Garden", "NC01 Urban Flow" reads "Urban Flow"), and the whole title when what is left starts with a number that
 isn't the Map's place ("Ninja0", "AJ26") or the Campaign's name runs on into a longer word ("Embers Edge", "Ember's Fury"). Everywhere the frame names a Map (the rail's sheet, the podium
 tally, the page's title) it is `mapLabel`: the number, then that name. On a phone the
 switch's chip and the board button share a row while they fit, and the button takes a line
@@ -544,7 +546,9 @@ React's `cache()`, so the page head reuses the header's read); it also gives the
 page and its breadcrumb trail (the Section, the lit sub-tab, then a Campaign Map's Campaign,
 without the page itself), which the page head draws (below). Both rows are links marked
 `aria-current="page"` inside labelled `nav` landmarks, drawn by `components/SectionNav.tsx`
-from `usePathname`; until the path is known the Sections show unlit and the sub-tabs' row
+from the path (`usePagePath`, `hooks/client.ts`: Vercel hands the homepage to the server
+as `/index`, which a server render reading `usePathname` would draw as no page and the
+browser's `/` would not hydrate onto, React #418); until the path is known the Sections show unlit and the sub-tabs' row
 keeps its height. On a phone each row scrolls sideways rather than wrap, fading out on the
 side with more links and keeping the lit one in view; on a desktop every link fits.
 
@@ -798,7 +802,19 @@ branch `claude/prototype-prefabs` (spec #213).
   outline in one view pushed through the bounds, squeezed by a second view's outline where that
   helps (`lib/prefab-profiles.ts`): coarse outlines, a few dozen points traced from mesh renders
   in the private ballest-map-making (`extract/piece_profiles.py`), never the mesh itself.
-  `pnpm --silent qa piece` scores each against those renders. Each piece is coloured by its material's name (or, for a piece whose file names none, like a vent, the catalogue's, `PIECE_MATERIALS`); an Emissive
+  `pnpm --silent qa piece` scores each against those renders. After a game update, `tsx scripts/prefab-pieces.ts <pieces.json>` (from `web/`) brings
+  the tables up to the editor's menus, from the piece catalogue that
+  `ballest-map-making/extract/pieces/` reads from the game's packages: every menu piece into
+  `lib/prefab-pieces.ts`, the pieces the upload check takes (none is ever taken out, so an older
+  Prefab still passes); each piece's mesh in `PIECE_MESHES`, its Main component's when that is a
+  solid a player sees in a race, else the first such component's, else none (the lights and the
+  decal, which the viewer leaves out of the picture); and for each mesh the tables lack, its
+  bounds and the stand-in closest to its three outlines: a primitive, or an outline traced from
+  the mesh's own triangles rather than from renders (ADR 0001). It writes each table out whole
+  and reads it back, so a second run changes nothing. The 2026-11-01 update's pieces (the Shapes
+  spheres and capsules, Tubes, Lights, the laser, elevator, paddle, spinning cylinder, checkpoint
+  disc and decal) came in that way, and so did Pipe Half1's and Ramp Curve1's own meshes.
+  Each piece is coloured by its material's name (or, for a piece whose file names none, like a vent, the catalogue's, `PIECE_MATERIALS`); an Emissive
   material glows, as the game's lamps do. A fill light opposite
   the key keeps every side's colours true, so a sign seen from the front isn't greyed. Rotations are Unreal's [pitch, yaw, roll] in
   degrees; swapping y and z turns Unreal's left-handed z-up into three's right-handed y-up.
@@ -868,6 +884,18 @@ branch `claude/prototype-prefabs` (spec #213).
   reads (`PREFAB_FILE_TAG`), each reading its file fresh, since a cached read inside another
   passes its tags out. Nothing revalidates `PREFAB_FILE_TAG`: a file never changes after upload
   and a thumbnail's link carries its edit time, so the tag is only a handle for a purge by hand.
+- **From a desktop app** (ADR 0017; Ballest Editor): it reads the same way, and signs its player
+  in through their browser, as native apps do OAuth (RFC 8252 with PKCE). It opens
+  `GET /api/auth/app?redirect_uri=&state=&code_challenge=` (`startAppSignIn`; the callback is
+  plain http on `127.0.0.1` or `[::1]`, any port and path, the challenge an S256 one, anything
+  else a 400 that redirects nowhere, `lib/app-sign-in.ts`), which goes through Steam's login back
+  to `/api/auth/app/return` (`finishAppSignIn`, the site's own check with its return path) and
+  on to the callback with `code` and the app's `state`, or `error=access_denied`. No cookie but
+  the spent state is set. The code is signed, holds no table and lasts two minutes, and only
+  the secret behind its challenge trades it: `POST /api/auth/app/token` with
+  `{ code, code_verifier }` (`signInFromApp`, counted with the game's sign-ins) answers
+  `{ id, token, expiresIn }`, an app token good for 30 days that `prefabSessionOf` takes as a
+  bearer exactly like the game's, and nothing else does.
 
 ## Generators
 
@@ -922,6 +950,11 @@ kept apart from the Generators so a page that only links one never loads them).
   R23 changes them. A character they lack is a `?`; `.`, `:` and `'` reuse the `!`, `÷` and `”`
   pieces. The letters are as deep as built, about half a capital's height. The font picker
   credits R23 and links the Prefabs.
+- **Shape fill** (Cos asked): a width x depth x height box filled with shapes of random sizes
+  (skewed small) in random places, biggest placed first, kept apart unless Overlap is on (a
+  shape that finds no room after a few tries shrinks, then is left out). Layout pulls each shape
+  toward a point: anywhere, a few clumps, a spiral up round the middle, or round one of the big
+  ones (Satellites). Clear middle keeps a column empty, and Pillar fills it with a cylinder.
 - **Buildings** (House, Tower, Castle) face -X, like signs. A wall is the boxes round its
   openings (`wall`: piers between windows, a piece under and over each). Roofs: gable as two
   pitched slabs (`slopes`) with stepped gable ends kept under the roof line; hip as a ridge with
@@ -1022,7 +1055,9 @@ only visible ones.
   screenshots of your own. Which pages a change reaches is `scripts/qa/reach.mjs`: those whose
   page file or layouts import a changed file, through relative imports. A site file no page
   imports (the proxy, an API route, a migration, a picture) or one every page does (the root
-  layout, the CSS, `lib/rules.ts`) draws every page; a code file whose change is only to its
+  layout, the CSS, `lib/rules.ts`) draws every page, except an API route no page asks for in the
+  browser (named in no client file or `lib/routes.ts`: the game's and an app's sign-in), which
+  draws none; a code file whose change is only to its
   comments (or types) draws none, and neither do docs, tests, scripts or the other
   packages. It names any page a change reaches that the catalogue lacks. The
   whole catalogue is 176 views and takes 13 minutes from a cloud session, so pass `--all` only
